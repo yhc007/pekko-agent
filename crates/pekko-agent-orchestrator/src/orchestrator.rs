@@ -770,6 +770,15 @@ fn tool_definitions_to_claude_tools(tools: &[ToolDefinition]) -> Vec<ClaudeTool>
 }
 
 /// Build a system prompt tailored to the selected agent.
+/// The agent's own prompt from its profile (`AgentProfile::system_prompt`), else the built-in
+/// prompt for `agent_id` ([`build_system_prompt`], written for the EHS agents).
+pub fn system_prompt_for(agent_id: &str, profile: &AgentProfile) -> String {
+    profile
+        .system_prompt
+        .clone()
+        .unwrap_or_else(|| build_system_prompt(agent_id))
+}
+
 pub fn build_system_prompt(agent_id: &str) -> String {
     let agent_desc = match agent_id {
         "ehs-permit-agent" =>
@@ -987,7 +996,7 @@ async fn run_query_loop(
         None     => all_tool_defs,
     };
     let claude_tools  = tool_definitions_to_claude_tools(&tool_defs);
-    let system_prompt = build_system_prompt(&agent_id);
+    let system_prompt = system_prompt_for(&agent_id, &profile);
     let max_tokens    = profile.max_tokens_override.unwrap_or(cfg.max_tokens);
 
     let mut all_tools_used: Vec<String> = Vec::new();
@@ -1249,7 +1258,7 @@ async fn run_stream_loop(
         None     => all_tool_defs,
     };
     let claude_tools  = tool_definitions_to_claude_tools(&tool_defs);
-    let system_prompt = build_system_prompt(&agent_id);
+    let system_prompt = system_prompt_for(&agent_id, &profile);
     let max_tokens    = profile.max_tokens_override.unwrap_or(cfg.max_tokens);
 
     let mut all_tools_used: Vec<String> = Vec::new();
@@ -1956,4 +1965,36 @@ async fn synthesise_responses(
         } else { None })
         .collect::<Vec<_>>()
         .join(""))
+}
+
+#[cfg(test)]
+mod system_prompt_tests {
+    use super::*;
+
+    #[test]
+    fn profile_prompt_overrides_the_built_in_one() {
+        let own = AgentProfile {
+            system_prompt: Some("CorePulse agent".into()),
+            ..AgentProfile::default()
+        };
+        assert_eq!(system_prompt_for("corepulse-agent", &own), "CorePulse agent");
+        // without one, the built-in (EHS) prompt as before
+        let default = AgentProfile::default();
+        assert_eq!(
+            system_prompt_for("ehs-permit-agent", &default),
+            build_system_prompt("ehs-permit-agent")
+        );
+    }
+
+    #[test]
+    fn profiles_without_system_prompt_still_deserialize() {
+        // rows persisted before `system_prompt` existed
+        let p: AgentProfile = serde_json::from_value(serde_json::json!({
+            "tool_whitelist": ["ehs_query"], "max_tokens_override": null
+        }))
+        .unwrap();
+        assert_eq!(p.system_prompt, None);
+        // and None is not written back
+        assert!(serde_json::to_value(&p).unwrap().get("system_prompt").is_none());
+    }
 }

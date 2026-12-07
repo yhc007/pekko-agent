@@ -1,0 +1,24 @@
+[package]
+name = "pekko-agent-corepulse"
+description = "CorePulse (Pulser-compatible neutral-atom pulse sequences) tools for the orchestrator, via the `corepulse tool` CLI"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+# CorePulse is used as a subprocess, not linked: it vendors its own pekko-actor/coredb snapshot
+# (same crate names and versions as ../rust-pekko), which cargo cannot link into one build.
+
+[dependencies]
+pekko-agent-core = { path = "../pekko-agent-core" }
+pekko-agent-tools = { path = "../pekko-agent-tools" }
+tokio.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
+tempfile = "3"

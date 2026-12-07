@@ -21,6 +21,7 @@ fn agent_profile() -> AgentProfile {
         // Inspection agent uses general EHS query only (no permit or compliance tools)
         tool_whitelist: Some(vec!["ehs_query".to_string()]),
         max_tokens_override: None,
+        system_prompt: None,
     }
 }
 

@@ -37,6 +37,8 @@ pub(crate) struct AgentInfoDoc {
 pub(crate) struct AgentProfileDoc {
     pub(crate) tool_whitelist: Option<Vec<String>>,
     pub(crate) max_tokens_override: Option<u32>,
+    /// Agent-specific system prompt (default: the orchestrator's built-in prompt)
+    pub(crate) system_prompt: Option<String>,
 }
 
 /// pekko_agent_core::MemoryDocument
