@@ -28,7 +28,7 @@ use tracing::{info, warn, error};
 use pekko_actor::ActorRef;
 use pekko_agent_core::{TokenUsage, ShortTermMemory, AgentInfo, AgentProfile, AgentStatus};
 use pekko_agent_llm::{LlmConfig, ClaudeClient, GeminiClient, OpenAIClient};
-use pekko_agent_tools::{ToolRegistry, builtin::{PermitSearchTool, ComplianceCheckTool, EhsQueryTool}};
+use pekko_agent_tools::{ToolRegistry, builtin::{PermitSearchTool, ComplianceCheckTool, EhsQueryTool, CoreOsRobotTool}};
 use pekko_agent_memory::{PgConversationStore, PgVectorStore};
 use pekko_agent_core::{LongTermMemory, MemoryDocument};
 use pekko_agent_llm::EmbeddingClient;
@@ -2030,9 +2030,12 @@ async fn main() -> anyhow::Result<()> {
         api_key: std::env::var("CLAUDE_API_KEY")
             .expect("CLAUDE_API_KEY must be set"),
         model: std::env::var("CLAUDE_MODEL")
-            .unwrap_or_else(|_| "claude-sonnet-4-20250514".to_string()),
+            .unwrap_or_else(|_| "claude-sonnet-5-5".to_string()),
         max_tokens: std::env::var("CLAUDE_MAX_TOKENS")
             .ok().and_then(|v| v.parse().ok()).unwrap_or(4096),
+        // 선택: 미설정 시 temperature를 보내지 않음 (최신 Claude 모델은 거부)
+        temperature: std::env::var("LLM_TEMPERATURE")
+            .ok().and_then(|v| v.parse().ok()),
         ..LlmConfig::default()
     };
 
@@ -2066,6 +2069,13 @@ async fn main() -> anyhow::Result<()> {
     tool_registry.register(Arc::new(PermitSearchTool::new(pg_pool.clone())));
     tool_registry.register(Arc::new(ComplianceCheckTool::new(pg_pool.clone())));
     tool_registry.register(Arc::new(EhsQueryTool::new(pg_pool.clone())));
+
+    // CoreOS 로봇 제어 보드 (선택) — 예: COREOS_ADDR=192.168.11.164:7000
+    if let Ok(coreos_addr) = std::env::var("COREOS_ADDR") {
+        info!(addr = %coreos_addr, "CoreOS robot tool enabled");
+        tool_registry.register(Arc::new(CoreOsRobotTool::new(coreos_addr)));
+    }
+
     // CorePulse (neutral-atom pulse sequences): opt-in with COREPULSE_BIN (+ COREPULSE_STORE).
     // A missing or broken binary only disables CorePulse; the gateway still starts.
     let corepulse_tool_names = match pekko_agent_corepulse::CorePulseConfig::from_env() {
@@ -2107,7 +2117,7 @@ async fn main() -> anyhow::Result<()> {
         std::env::var("CB_RESET_TIMEOUT_SECS")
             .ok().and_then(|v| v.parse().ok()).unwrap_or(60)
     );
-    let cb_max_failures: u32 = std::env::var("CB_MAX_FAILURES")
+    let cb_max_failures: u64 = std::env::var("CB_MAX_FAILURES")
         .ok().and_then(|v| v.parse().ok()).unwrap_or(5);
 
     let make_cb = || {

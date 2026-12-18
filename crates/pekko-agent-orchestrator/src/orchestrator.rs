@@ -289,10 +289,10 @@ pub enum TaskExecutionStatus {
 
 // ─── pekko_actor::Actor impl ──────────────────────────────────────────────────
 
-impl Actor for OrchestratorActor {
-    type Message = OrchestratorMessage;
-
-    fn pre_start(&mut self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+// Actor 메서드 본문 — 아래 #[async_trait] impl Actor가 위임 호출
+// (pekko_actor::Actor는 #[async_trait] trait이라 Pin<Box<..>> 수동 반환 시그니처와 불일치)
+impl OrchestratorActor {
+    fn actor_pre_start(&mut self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
         Box::pin(async {
             info!("OrchestratorActor started in ActorSystem");
 
@@ -340,9 +340,9 @@ impl Actor for OrchestratorActor {
         })
     }
 
-    fn receive(
+    fn actor_receive(
         &mut self,
-        msg: Self::Message,
+        msg: OrchestratorMessage,
         _ctx: &mut ActorContext<Self>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
         // Handle synchronous messages immediately and return an empty future.
@@ -649,8 +649,25 @@ impl Actor for OrchestratorActor {
         }
     }
 
-    fn post_stop(&mut self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+    fn actor_post_stop(&mut self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
         Box::pin(async { info!("OrchestratorActor stopped"); })
+    }
+}
+
+#[async_trait::async_trait]
+impl Actor for OrchestratorActor {
+    type Message = OrchestratorMessage;
+
+    async fn pre_start(&mut self) {
+        self.actor_pre_start().await
+    }
+
+    async fn receive(&mut self, msg: Self::Message, ctx: &mut ActorContext<Self>) {
+        self.actor_receive(msg, ctx).await
+    }
+
+    async fn post_stop(&mut self) {
+        self.actor_post_stop().await
     }
 }
 
@@ -879,7 +896,7 @@ async fn call_llm_protected(
 
         // Update CB state metric
         if let Some(m) = metrics {
-            let state_val = match cb.state() {
+            let state_val = match cb.state().await {
                 pekko_actor::CircuitBreakerState::Closed   => 0.0,
                 pekko_actor::CircuitBreakerState::Open     => 1.0,
                 pekko_actor::CircuitBreakerState::HalfOpen => 2.0,
@@ -1017,7 +1034,7 @@ async fn run_query_loop(
             messages: messages.clone(),
             tools: claude_tools.clone(),
             max_tokens,
-            temperature: Some(cfg.temperature),
+            temperature: cfg.temperature,
             cacheable: false,
         };
 
@@ -1064,23 +1081,14 @@ async fn run_query_loop(
         total_output += resp.usage.output_tokens;
 
         if resp.stop_reason == "tool_use" {
-            let mut assistant_content = Vec::new();
-            let mut tool_uses: Vec<(String, String, serde_json::Value)> = Vec::new();
-
-            for block in &resp.content {
-                match block {
-                    ContentBlock::Text { text } => {
-                        assistant_content.push(ContentBlock::Text { text: text.clone() });
-                    }
-                    ContentBlock::ToolUse { id, name, input } => {
-                        assistant_content.push(ContentBlock::ToolUse {
-                            id: id.clone(), name: name.clone(), input: input.clone(),
-                        });
-                        tool_uses.push((id.clone(), name.clone(), input.clone()));
-                    }
-                    _ => {}
-                }
-            }
+            // 응답 content를 순서·내용 그대로 되돌림 — thinking 블록(signature)은 수정·누락 시 거부됨
+            let assistant_content = resp.content.clone();
+            let tool_uses: Vec<(String, String, serde_json::Value)> = resp.content.iter()
+                .filter_map(|block| match block {
+                    ContentBlock::ToolUse { id, name, input } => Some((id.clone(), name.clone(), input.clone())),
+                    _ => None,
+                })
+                .collect();
             messages.push(ClaudeMessage { role: "assistant".to_string(), content: assistant_content });
 
             let ctx = ToolContext {
@@ -1280,7 +1288,7 @@ async fn run_stream_loop(
             messages: messages.clone(),
             tools: claude_tools.clone(),
             max_tokens,
-            temperature: Some(cfg.temperature),
+            temperature: cfg.temperature,
             cacheable: false,
         };
 
@@ -1326,23 +1334,14 @@ async fn run_stream_loop(
         total_output += resp.usage.output_tokens;
 
         if resp.stop_reason == "tool_use" {
-            let mut assistant_content = Vec::new();
-            let mut tool_uses: Vec<(String, String, serde_json::Value)> = Vec::new();
-
-            for block in &resp.content {
-                match block {
-                    ContentBlock::Text { text } => {
-                        assistant_content.push(ContentBlock::Text { text: text.clone() });
-                    }
-                    ContentBlock::ToolUse { id, name, input } => {
-                        assistant_content.push(ContentBlock::ToolUse {
-                            id: id.clone(), name: name.clone(), input: input.clone(),
-                        });
-                        tool_uses.push((id.clone(), name.clone(), input.clone()));
-                    }
-                    _ => {}
-                }
-            }
+            // 응답 content를 순서·내용 그대로 되돌림 — thinking 블록(signature)은 수정·누락 시 거부됨
+            let assistant_content = resp.content.clone();
+            let tool_uses: Vec<(String, String, serde_json::Value)> = resp.content.iter()
+                .filter_map(|block| match block {
+                    ContentBlock::ToolUse { id, name, input } => Some((id.clone(), name.clone(), input.clone())),
+                    _ => None,
+                })
+                .collect();
             messages.push(ClaudeMessage { role: "assistant".to_string(), content: assistant_content });
 
             let ctx = ToolContext {
@@ -1952,7 +1951,7 @@ async fn synthesise_responses(
         }],
         system_prompt: "당신은 EHS 멀티-에이전트 종합 분석 AI입니다.".to_string(),
         max_tokens:    cfg.max_tokens,
-        temperature:   Some(cfg.temperature),
+        temperature:   cfg.temperature,
         tools:         Vec::new(),
         cacheable:     false,
     };
