@@ -81,6 +81,11 @@ pub struct AgentProfile {
     pub tool_whitelist: Option<Vec<String>>,
     /// Override the global `max_tokens` for this agent. `None` = use global.
     pub max_tokens_override: Option<u32>,
+    /// System prompt for this agent. `None` = the orchestrator's built-in prompt for `agent_id`
+    /// (`build_system_prompt`, written for the EHS agents). Agents that are not EHS agents
+    /// (e.g. `corepulse-agent`) set their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_prompt: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

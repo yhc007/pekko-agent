@@ -23,6 +23,7 @@ fn agent_profile() -> AgentProfile {
             "ehs_query".to_string(),
         ]),
         max_tokens_override: None,
+        system_prompt: None,
     }
 }
 

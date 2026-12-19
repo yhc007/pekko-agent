@@ -105,6 +105,14 @@ pekko-agent/
 - `src/tenant.rs` - Tenant management
 - `src/audit.rs` - Audit logging
 
+### pekko-agent-corepulse (CorePulse tools, opt-in)
+- Registers CorePulse's LLM tools (`corepulse_validate`, `corepulse_emulate`, `corepulse_search_similar`:
+  Pulser-compatible neutral-atom pulse sequences) and the `corepulse-agent` (tool whitelist + its own system prompt)
+- Runs the `corepulse tool` CLI as a subprocess; CorePulse is not linked (it vendors its own pekko-actor/coredb snapshot)
+- api-gateway enables it when `COREPULSE_BIN` points to the `corepulse` binary; `COREPULSE_STORE` (a directory)
+  adds the emulate/search tools. Without `COREPULSE_BIN` nothing changes.
+- Tests with the real binary: `COREPULSE_BIN=/path/to/corepulse cargo test -p pekko-agent-corepulse`
+
 ## Services
 
 ### api-gateway (Port 8080)

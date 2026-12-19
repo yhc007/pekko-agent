@@ -16,6 +16,7 @@ pekko-agent-security = { path = "../../crates/pekko-agent-security", features = 
 pekko-agent-observability = { path = "../../crates/pekko-agent-observability" }
 pekko-agent-cache    = { path = "../../crates/pekko-agent-cache" }
 pekko-agent-webhooks = { path = "../../crates/pekko-agent-webhooks" }
+pekko-agent-corepulse = { path = "../../crates/pekko-agent-corepulse" }
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

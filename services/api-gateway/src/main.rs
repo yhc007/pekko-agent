@@ -2076,6 +2076,18 @@ async fn main() -> anyhow::Result<()> {
         tool_registry.register(Arc::new(CoreOsRobotTool::new(coreos_addr)));
     }
 
+    // CorePulse (neutral-atom pulse sequences): opt-in with COREPULSE_BIN (+ COREPULSE_STORE).
+    // A missing or broken binary only disables CorePulse; the gateway still starts.
+    let corepulse_tool_names = match pekko_agent_corepulse::CorePulseConfig::from_env() {
+        Some(cfg) => match pekko_agent_corepulse::register_corepulse_tools(&mut tool_registry, &cfg).await {
+            Ok(names) => names,
+            Err(e) => {
+                warn!(error = %e, "CorePulse tools not registered");
+                Vec::new()
+            }
+        },
+        None => Vec::new(),
+    };
     let tool_registry = Arc::new(RwLock::new(tool_registry));
     info!(tools = tool_registry.read().await.list_tools().len(), "Tool registry ready");
 
@@ -2225,6 +2237,13 @@ async fn main() -> anyhow::Result<()> {
             info:    agent.clone(),
             profile: AgentProfile::default(), // EHS services override this at startup
         }).expect("Failed to send RegisterAgent");
+    }
+    if !corepulse_tool_names.is_empty() {
+        orchestrator_ref.tell(OrchestratorMessage::RegisterAgent {
+            info:    pekko_agent_corepulse::agent_info(&corepulse_tool_names),
+            profile: pekko_agent_corepulse::agent_profile(&corepulse_tool_names),
+        }).expect("Failed to send RegisterAgent");
+        info!(agent = pekko_agent_corepulse::AGENT_ID, tools = ?corepulse_tool_names, "CorePulse agent registered");
     }
     info!(agents = agents.len(), "OrchestratorActor spawned in ActorSystem");
 
