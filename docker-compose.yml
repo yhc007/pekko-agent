@@ -76,6 +76,8 @@ services:
     build:
       context: .
       dockerfile: infra/Dockerfile
+      additional_contexts:
+        rust-pekko: ../rust-pekko
       args:
         SERVICE: api-gateway
     ports:
@@ -104,6 +106,8 @@ services:
     build:
       context: .
       dockerfile: infra/Dockerfile
+      additional_contexts:
+        rust-pekko: ../rust-pekko
       args:
         SERVICE: ehs-permit-agent
     environment:
@@ -119,6 +123,8 @@ services:
     build:
       context: .
       dockerfile: infra/Dockerfile
+      additional_contexts:
+        rust-pekko: ../rust-pekko
       args:
         SERVICE: ehs-inspection-agent
     environment:
@@ -134,6 +140,8 @@ services:
     build:
       context: .
       dockerfile: infra/Dockerfile
+      additional_contexts:
+        rust-pekko: ../rust-pekko
       args:
         SERVICE: ehs-compliance-agent
     environment:
