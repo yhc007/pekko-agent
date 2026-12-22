@@ -10,13 +10,33 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
 
+# 워크스페이스 Cargo.toml이 rust-pekko를 `../rust-pekko` path dependency로 씁니다.
+# 그래서 각 job은 pekko-agent를 `pekko-agent/`에, rust-pekko를 옆 `rust-pekko/`에 checkout합니다.
+# yhc007/rust_pekko는 private이라 기본 GITHUB_TOKEN으로 읽을 수 없습니다.
+# 그 저장소를 읽을 수 있는 토큰을 `RUST_PEKKO_TOKEN` secret으로 넣어 주세요(fine-grained PAT, Contents: Read-only).
+# rust-pekko 버전을 올릴 때는 아래 `ref`(여러 job)를 함께 바꿉니다.
+
 jobs:
   # ── Unit Tests ────────────────────────────────────────────────────────────
   test:
     name: Unit Tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pekko-agent
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: pekko-agent
+
+      - name: Check out rust-pekko (../rust-pekko path dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: yhc007/rust_pekko
+          ref: 043e0c9a8e6acd1ffa13c565badb0f2e73afac44
+          path: rust-pekko
+          submodules: true
+          token: ${{ secrets.RUST_PEKKO_TOKEN }}
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -24,6 +44,7 @@ jobs:
       - name: Cache cargo registry & build artefacts
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: pekko-agent
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Run unit tests (library crates — no DB required)
@@ -40,8 +61,22 @@ jobs:
   check:
     name: Compile Check
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pekko-agent
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: pekko-agent
+
+      - name: Check out rust-pekko (../rust-pekko path dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: yhc007/rust_pekko
+          ref: 043e0c9a8e6acd1ffa13c565badb0f2e73afac44
+          path: rust-pekko
+          submodules: true
+          token: ${{ secrets.RUST_PEKKO_TOKEN }}
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -54,6 +89,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: pekko-agent
           key: ${{ runner.os }}-check-${{ hashFiles('**/Cargo.lock') }}
 
       - name: cargo check (entire workspace)
@@ -63,8 +99,22 @@ jobs:
   clippy:
     name: Clippy
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pekko-agent
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: pekko-agent
+
+      - name: Check out rust-pekko (../rust-pekko path dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: yhc007/rust_pekko
+          ref: 043e0c9a8e6acd1ffa13c565badb0f2e73afac44
+          path: rust-pekko
+          submodules: true
+          token: ${{ secrets.RUST_PEKKO_TOKEN }}
 
       - name: Install Rust stable + clippy
         uses: dtolnay/rust-toolchain@stable
@@ -78,6 +128,8 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: pekko-agent
 
       - name: Run clippy (library crates)
         run: |
@@ -122,8 +174,22 @@ jobs:
       TEST_DATABASE_URL: postgres://pekko:pekko_secret@localhost:5432/pekko_test
       DISABLE_VECTOR_STORE: "true"
       DISABLE_ORCHESTRATOR_PERSISTENCE: "true"
+    defaults:
+      run:
+        working-directory: pekko-agent
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: pekko-agent
+
+      - name: Check out rust-pekko (../rust-pekko path dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: yhc007/rust_pekko
+          ref: 043e0c9a8e6acd1ffa13c565badb0f2e73afac44
+          path: rust-pekko
+          submodules: true
+          token: ${{ secrets.RUST_PEKKO_TOKEN }}
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -136,6 +202,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: pekko-agent
           key: ${{ runner.os }}-integration-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Run integration tests
@@ -152,6 +219,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check out rust-pekko (named build context)
+        uses: actions/checkout@v4
+        with:
+          repository: yhc007/rust_pekko
+          ref: 043e0c9a8e6acd1ffa13c565badb0f2e73afac44
+          path: .rust-pekko
+          submodules: true
+          token: ${{ secrets.RUST_PEKKO_TOKEN }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -160,6 +236,7 @@ jobs:
         with:
           context: .
           file: infra/Dockerfile
+          build-contexts: rust-pekko=.rust-pekko
           build-args: SERVICE=api-gateway
           push: false
           tags: pekko-agent/api-gateway:${{ github.sha }}
